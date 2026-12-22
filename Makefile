@@ -3,6 +3,7 @@ VENV ?= .venv
 COMPOSE ?= docker compose
 
 BIN := $(VENV)/bin
+INSTALLED := $(VENV)/.installed
 CODE := src tests migrations
 
 .PHONY: help install format lint clean build up down reset logs ps psql db \
@@ -11,15 +12,18 @@ CODE := src tests migrations
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  %-17s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Create .venv with runtime and dev dependencies
+$(INSTALLED): requirements.txt requirements-dev.txt pyproject.toml
 	$(PYTHON) -m venv $(VENV)
 	$(BIN)/pip install -r requirements-dev.txt -e .
+	touch $@
 
-format: ## Apply lint autofixes and format the code
+install: $(INSTALLED) ## Create .venv with runtime and dev dependencies
+
+format: $(INSTALLED) ## Apply lint autofixes and format the code
 	$(BIN)/ruff check --fix $(CODE)
 	$(BIN)/ruff format $(CODE)
 
-lint: ## Check lint, formatting and types without changing files
+lint: $(INSTALLED) ## Check lint, formatting and types without changing files
 	$(BIN)/ruff check $(CODE)
 	$(BIN)/ruff format --check $(CODE)
 	$(BIN)/mypy $(CODE)
@@ -52,13 +56,13 @@ psql: ## Open psql in the payments database
 db: ## Start only Postgres
 	$(COMPOSE) up -d --wait postgres
 
-test-unit: ## Run unit tests, no Docker needed
+test-unit: $(INSTALLED) ## Run unit tests, no Docker needed
 	$(BIN)/pytest tests/unit
 
-test-integration: db ## Run integration tests against Postgres
+test-integration: $(INSTALLED) db ## Run integration tests against Postgres
 	$(BIN)/pytest tests/integration
 
-test: db ## Run unit and integration tests
+test: $(INSTALLED) db ## Run unit and integration tests
 	$(BIN)/pytest
 
 smoke: up ## Run the end-to-end check on the full stack, SKIP_DLQ=1 skips retry/DLQ

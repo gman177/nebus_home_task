@@ -216,7 +216,7 @@ The end-to-end check runs against the full stack. It covers the API cases, proce
 
 | Command | What it does |
 |---|---|
-| `make install` | Creates `.venv` with runtime and dev dependencies (Python 3.12) |
+| `make install` | Creates `.venv` with runtime and dev dependencies (Python 3.12, override with `PYTHON=...`). Other targets do this on first use and after a requirements change. |
 | `make test` | Unit and integration tests; starts Postgres first |
 | `make test-unit` / `make test-integration` | One of the two suites |
 | `make smoke` | Builds and starts the stack, then runs `scripts/smoke.sh` |
