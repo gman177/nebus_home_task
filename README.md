@@ -4,6 +4,8 @@ Async payment processing on FastAPI, PostgreSQL and RabbitMQ (FastStream). A cli
 
 ## Run
 
+Requirements: Docker with Compose v2, plus `make` and `curl` for the commands below. No local Python is needed: everything, including lint and tests, runs in containers on Python 3.12.
+
 ```bash
 docker compose up --build
 ```
@@ -210,20 +212,19 @@ RabbitMQ does not allow changing a queue's arguments, so after changing `RETRY_M
 
 ## Tests
 
-Unit and integration tests run on the host against Postgres from compose. Each run uses its own `payments_test*` databases. RabbitMQ is not needed: the handler tests use FastStream's in-memory `TestRabbitBroker`.
+Lint and tests run in the `dev` compose service: the `dev` stage of the Dockerfile, which has the same Python 3.12 and runtime dependencies as the application image, plus the test and lint tools. The project folder is mounted into it, so code changes need no rebuild and `make format` writes fixes back. Tests run against Postgres from compose. Each run uses its own `payments_test*` databases. RabbitMQ is not needed: the handler tests use FastStream's in-memory `TestRabbitBroker`.
 
 The end-to-end check runs against the full stack. It covers the API cases, processing, webhook delivery and the retry/DLQ path; `SKIP_DLQ=1` skips the last one.
 
 | Command | What it does |
 |---|---|
-| `make install` | Creates `.venv` with runtime and dev dependencies (Python 3.12, override with `PYTHON=...`). Other targets do this on first use and after a requirements change. |
-| `make test` | Unit and integration tests; starts Postgres first |
+| `make test` | Unit and integration tests; starts Postgres if needed |
 | `make test-unit` / `make test-integration` | One of the two suites |
 | `make smoke` | Builds and starts the stack, then runs `scripts/smoke.sh` |
 | `make lint` | `ruff check`, `ruff format --check` and `mypy` |
 | `make format` | Applies ruff autofixes and formatting |
 | `make test-all` | `lint`, `test` and `smoke` |
-| `make clean` | Removes caches and build artifacts, keeps `.venv` |
+| `make clean` | Removes caches and build artifacts left by local tools |
 
 ## Project layout
 

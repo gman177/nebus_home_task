@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 pass() { echo "ok    $*"; }
 fail() { echo "FAIL  $*" >&2; exit 1; }
-field() { python3 -c "import json, sys; print(json.load(sys.stdin)$1)"; }
+field() { docker compose exec -T api python -c "import json, sys; print(json.load(sys.stdin)$1)"; }
 
 body() {
   printf '{"amount":"%s","currency":"RUB","description":"smoke","metadata":{"run":"%s"},"webhook_url":"http://webhook-sink:9000/webhook"}' "$1" "$RUN"
@@ -78,7 +78,7 @@ code=$(create "$RUN-1" 99.99)
 [ "$(field '["detail"]["code"]' < "$TMP/body")" = idempotency_key_reused ] || fail "key reuse: wrong error code"
 pass "same key, different body -> 422 idempotency_key_reused"
 
-code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: $KEY" "$API/$(python3 -c 'import uuid; print(uuid.uuid4())')")
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "X-API-Key: $KEY" "$API/00000000-0000-0000-0000-000000000000")
 [ "$code" = 404 ] || fail "unknown payment: expected 404, got $code"
 pass "unknown payment -> 404"
 

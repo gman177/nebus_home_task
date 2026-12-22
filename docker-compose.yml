@@ -1,5 +1,7 @@
 x-app: &app
-  build: .
+  build:
+    context: .
+    target: app
   restart: unless-stopped
   environment: &env
     DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
@@ -89,6 +91,18 @@ services:
       SINK_FAIL_RATE: ${SINK_FAIL_RATE:-0}
     ports:
       - "9000:9000"
+
+  dev:
+    build:
+      context: .
+      target: dev
+    profiles: [dev]
+    environment: *env
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   pgdata:
