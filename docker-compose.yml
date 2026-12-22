@@ -1,0 +1,95 @@
+x-app: &app
+  build: .
+  restart: unless-stopped
+  environment: &env
+    DATABASE_URL: postgresql+asyncpg://payments:payments@postgres:5432/payments
+    RABBIT_URL: amqp://guest:guest@rabbitmq:5672/
+    API_KEY: ${API_KEY:-dev-secret-key}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    GATEWAY_MIN_DELAY_S: ${GATEWAY_MIN_DELAY_S:-2}
+    GATEWAY_MAX_DELAY_S: ${GATEWAY_MAX_DELAY_S:-5}
+    GATEWAY_SUCCESS_RATE: ${GATEWAY_SUCCESS_RATE:-0.9}
+    RETRY_MAX_ATTEMPTS: ${RETRY_MAX_ATTEMPTS:-3}
+    RETRY_BASE_DELAY_MS: ${RETRY_BASE_DELAY_MS:-2000}
+    WEBHOOK_TIMEOUT_S: ${WEBHOOK_TIMEOUT_S:-5}
+    CONSUMER_PREFETCH: ${CONSUMER_PREFETCH:-10}
+    RELAY_BATCH_SIZE: ${RELAY_BATCH_SIZE:-100}
+    RELAY_POLL_INTERVAL_S: ${RELAY_POLL_INTERVAL_S:-0.5}
+
+x-after-migrate: &after-migrate
+  migrate:
+    condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: payments
+      POSTGRES_DB: payments
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payments -d payments"]
+      interval: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    hostname: rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 20
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+
+  migrate:
+    <<: *app
+    restart: "no"
+    command: alembic upgrade head
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    command: uvicorn --factory payments.api.app:create_app --host 0.0.0.0 --port 8000
+    ports:
+      - "8000:8000"
+    depends_on:
+      <<: *after-migrate
+
+  relay:
+    <<: *app
+    command: python -m payments.relay
+    depends_on:
+      <<: *after-migrate
+      rabbitmq:
+        condition: service_healthy
+
+  consumer:
+    <<: *app
+    command: faststream run --factory payments.consumer.main:create_app
+    depends_on:
+      <<: *after-migrate
+      rabbitmq:
+        condition: service_healthy
+
+  webhook-sink:
+    <<: *app
+    command: uvicorn --factory payments.demo_sink:create_app --host 0.0.0.0 --port 9000
+    environment:
+      <<: *env
+      SINK_FAIL_RATE: ${SINK_FAIL_RATE:-0}
+    ports:
+      - "9000:9000"
+
+volumes:
+  pgdata:
+  rabbitmq-data:
